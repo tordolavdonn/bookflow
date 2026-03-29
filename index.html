@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#1a1a2e">
+  <title>BookFlow</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    :root {
+      --bg: #0f0f1a;
+      --surface: #1a1a2e;
+      --surface2: #242440;
+      --accent: #e6a817;
+      --accent-dim: #b8860b;
+      --text: #e8e8f0;
+      --text-dim: #8888a0;
+      --radius: 14px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      overflow-x: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    /* ── LIBRARY VIEW ── */
+    #library-view {
+      padding: 20px 16px calc(20px + var(--safe-bottom));
+      transition: opacity 0.25s, transform 0.25s;
+    }
+    #library-view.hidden { display: none; }
+
+    .lib-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 24px;
+    }
+    .lib-header h1 { font-size: 28px; font-weight: 700; }
+    .lib-header h1 span { color: var(--accent); }
+
+    .add-btn {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: var(--accent); border: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; color: var(--bg); font-weight: 700;
+      transition: transform 0.15s;
+    }
+    .add-btn:active { transform: scale(0.9); }
+
+    #drop-zone {
+      border: 2px dashed var(--surface2);
+      border-radius: var(--radius);
+      padding: 40px 20px; text-align: center;
+      color: var(--text-dim); margin-bottom: 24px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    #drop-zone.dragover {
+      border-color: var(--accent); background: rgba(230,168,23,0.05);
+    }
+    #drop-zone p { font-size: 15px; }
+
+    .book-list { display: flex; flex-direction: column; gap: 12px; }
+
+    .book-card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 16px; cursor: pointer;
+      transition: transform 0.15s, background 0.15s;
+      position: relative; overflow: hidden;
+    }
+    .book-card:active { transform: scale(0.98); background: var(--surface2); }
+    .book-card .book-title {
+      font-size: 16px; font-weight: 600;
+      margin-bottom: 6px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .book-card .book-meta {
+      font-size: 13px; color: var(--text-dim);
+      display: flex; gap: 12px; margin-bottom: 10px;
+    }
+    .book-card .progress-track {
+      height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden;
+    }
+    .book-card .progress-fill {
+      height: 100%; background: var(--accent); border-radius: 2px;
+      transition: width 0.3s;
+    }
+    .book-card .delete-btn {
+      position: absolute; top: 8px; right: 8px;
+      width: 32px; height: 32px; border-radius: 50%;
+      background: rgba(255,60,60,0.15); border: none;
+      color: #ff6b6b; font-size: 16px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0.5; transition: opacity 0.2s;
+    }
+    .book-card .delete-btn:active { opacity: 1; }
+
+    .empty-state {
+      text-align: center; padding: 60px 20px; color: var(--text-dim);
+    }
+    .empty-state .icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
+    .empty-state p { font-size: 15px; line-height: 1.5; }
+
+    /* ── PLAYER VIEW ── */
+    #player-view {
+      position: fixed; inset: 0;
+      background: var(--bg);
+      display: flex; flex-direction: column;
+      padding: 16px 20px calc(20px + var(--safe-bottom));
+      transition: opacity 0.25s, transform 0.25s;
+      z-index: 100;
+    }
+    #player-view.hidden {
+      display: none;
+    }
+
+    .player-top {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 20px; flex-shrink: 0;
+    }
+    .back-btn {
+      width: 48px; height: 48px; border: none; background: var(--surface);
+      border-radius: 50%; cursor: pointer; color: var(--text);
+      font-size: 20px; display: flex; align-items: center; justify-content: center;
+    }
+    .player-top-actions { display: flex; gap: 8px; }
+    .top-action-btn {
+      height: 40px; padding: 0 14px; border: none;
+      background: var(--surface); border-radius: 20px;
+      color: var(--text-dim); font-size: 13px; cursor: pointer;
+      display: flex; align-items: center; gap: 6px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .top-action-btn.active { background: var(--accent); color: var(--bg); }
+
+    .player-center {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      min-height: 0;
+    }
+
+    .player-artwork {
+      width: 200px; height: 200px;
+      background: linear-gradient(135deg, var(--surface), var(--surface2));
+      border-radius: 24px; margin-bottom: 32px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 64px;
+    }
+
+    .player-title {
+      font-size: 20px; font-weight: 700; text-align: center;
+      margin-bottom: 8px; max-width: 100%;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      padding: 0 10px;
+    }
+    .player-time {
+      font-size: 13px; color: var(--text-dim); margin-bottom: 24px;
+    }
+
+    /* Seek bar */
+    .seek-container { width: 100%; padding: 0 4px; margin-bottom: 32px; }
+    .seek-bar {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 6px; border-radius: 3px;
+      background: var(--surface2); outline: none;
+      cursor: pointer;
+    }
+    .seek-bar::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--accent); cursor: pointer;
+      border: 3px solid var(--bg);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+    .seek-bar::-moz-range-thumb {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--accent); cursor: pointer;
+      border: 3px solid var(--bg);
+    }
+    .seek-times {
+      display: flex; justify-content: space-between;
+      font-size: 12px; color: var(--text-dim); margin-top: 6px;
+    }
+
+    /* Controls */
+    .controls { display: flex; align-items: center; gap: 20px; margin-bottom: 24px; }
+    .ctrl-btn {
+      width: 56px; height: 56px; border-radius: 50%;
+      border: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--surface); color: var(--text);
+      font-size: 15px; font-weight: 600;
+      transition: transform 0.1s;
+    }
+    .ctrl-btn:active { transform: scale(0.9); }
+    .play-btn {
+      width: 72px; height: 72px;
+      background: var(--accent); color: var(--bg);
+      font-size: 28px;
+    }
+
+    .speed-row {
+      display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+    }
+    .speed-btn {
+      padding: 8px 14px; border-radius: 20px;
+      border: 1px solid var(--surface2); background: transparent;
+      color: var(--text-dim); font-size: 13px; cursor: pointer;
+      transition: all 0.15s;
+    }
+    .speed-btn.active {
+      background: var(--accent); color: var(--bg);
+      border-color: var(--accent);
+    }
+
+    /* Sleep timer indicator */
+    .sleep-indicator {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      background: var(--surface2); padding: 6px 16px; border-radius: 20px;
+      font-size: 13px; color: var(--accent); z-index: 200;
+      display: none; align-items: center; gap: 6px;
+    }
+    .sleep-indicator.show { display: flex; }
+
+    /* Bookmarks panel */
+    .bookmarks-panel {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: var(--surface);
+      border-radius: 20px 20px 0 0;
+      max-height: 60vh; overflow-y: auto;
+      padding: 20px 16px calc(20px + var(--safe-bottom));
+      transform: translateY(100%);
+      transition: transform 0.3s cubic-bezier(0.4,0,0.2,1);
+      z-index: 300;
+    }
+    .bookmarks-panel.open { transform: translateY(0); }
+    .bookmarks-panel .panel-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 16px;
+    }
+    .bookmarks-panel h3 { font-size: 18px; font-weight: 700; }
+    .add-bookmark-btn {
+      padding: 8px 16px; border-radius: 20px;
+      background: var(--accent); color: var(--bg);
+      border: none; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .bookmark-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px; background: var(--surface2);
+      border-radius: 10px; margin-bottom: 8px; cursor: pointer;
+      transition: background 0.15s;
+    }
+    .bookmark-item:active { background: var(--bg); }
+    .bookmark-time {
+      color: var(--accent); font-size: 14px; font-weight: 600;
+      min-width: 60px;
+    }
+    .bookmark-label { font-size: 14px; flex: 1; }
+    .bookmark-delete {
+      width: 32px; height: 32px; border-radius: 50%;
+      border: none; background: rgba(255,60,60,0.15);
+      color: #ff6b6b; cursor: pointer; font-size: 14px;
+    }
+    .no-bookmarks { text-align: center; color: var(--text-dim); padding: 20px; font-size: 14px; }
+
+    /* Sleep timer dropdown */
+    .sleep-menu {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: var(--surface);
+      border-radius: 20px 20px 0 0;
+      padding: 20px 16px calc(20px + var(--safe-bottom));
+      transform: translateY(100%);
+      transition: transform 0.3s cubic-bezier(0.4,0,0.2,1);
+      z-index: 300;
+    }
+    .sleep-menu.open { transform: translateY(0); }
+    .sleep-menu h3 { font-size: 18px; font-weight: 700; margin-bottom: 16px; }
+    .sleep-option {
+      padding: 14px 16px; border-radius: 10px;
+      background: var(--surface2); margin-bottom: 8px;
+      cursor: pointer; font-size: 15px;
+      transition: background 0.15s;
+    }
+    .sleep-option:active { background: var(--bg); }
+    .sleep-option.active { color: var(--accent); }
+
+    /* Overlay */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+      z-index: 250; opacity: 0; pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    .overlay.show { opacity: 1; pointer-events: auto; }
+
+    /* Hidden file input */
+    #file-input { display: none; }
+
+    @media (min-width: 600px) {
+      #library-view { max-width: 500px; margin: 0 auto; }
+      #player-view { max-width: 500px; margin: 0 auto; left: 0; right: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- LIBRARY VIEW -->
+<div id="library-view">
+  <div class="lib-header">
+    <h1>Book<span>Flow</span></h1>
+    <button class="add-btn" id="add-btn" aria-label="Add audiobook">+</button>
+  </div>
+  <div id="drop-zone">
+    <p>Drag & drop MP3 files here<br>or tap + to browse</p>
+  </div>
+  <div id="book-list" class="book-list"></div>
+  <input type="file" id="file-input" accept="audio/*" multiple>
+</div>
+
+<!-- PLAYER VIEW -->
+<div id="player-view" class="hidden">
+  <div class="player-top">
+    <button class="back-btn" id="back-btn">&#8592;</button>
+    <div class="player-top-actions">
+      <button class="top-action-btn" id="bookmarks-toggle">&#9829; Bookmarks</button>
+      <button class="top-action-btn" id="sleep-toggle">&#9790; Sleep</button>
+    </div>
+  </div>
+  <div class="player-center">
+    <div class="player-artwork" id="player-artwork">&#127911;</div>
+    <div class="player-title" id="player-title">—</div>
+    <div class="player-time" id="player-time">0:00 / 0:00</div>
+    <div class="seek-container">
+      <input type="range" class="seek-bar" id="seek-bar" min="0" max="1000" value="0">
+      <div class="seek-times">
+        <span id="time-current">0:00</span>
+        <span id="time-remaining">-0:00</span>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="ctrl-btn" id="skip-back">-30</button>
+      <button class="ctrl-btn play-btn" id="play-btn">&#9654;</button>
+      <button class="ctrl-btn" id="skip-fwd">+30</button>
+    </div>
+    <div class="speed-row" id="speed-row"></div>
+  </div>
+</div>
+
+<!-- Sleep indicator -->
+<div class="sleep-indicator" id="sleep-indicator">
+  &#9790; <span id="sleep-countdown"></span>
+</div>
+
+<!-- Overlay -->
+<div class="overlay" id="overlay"></div>
+
+<!-- Bookmarks panel -->
+<div class="bookmarks-panel" id="bookmarks-panel">
+  <div class="panel-header">
+    <h3>Bookmarks</h3>
+    <button class="add-bookmark-btn" id="add-bookmark-btn">+ Add Bookmark</button>
+  </div>
+  <div id="bookmarks-list"></div>
+</div>
+
+<!-- Sleep menu -->
+<div class="sleep-menu" id="sleep-menu">
+  <h3>Sleep Timer</h3>
+  <div id="sleep-options"></div>
+</div>
+
+<script>
+(() => {
+  // ── State ──
+  let currentFile = null;
+  let currentFileName = '';
+  let audio = new Audio();
+  let saveInterval = null;
+  let sleepTimeout = null;
+  let sleepEnd = 0;
+  let sleepCountdownInterval = null;
+  let isSeeking = false;
+
+  // ── DOM refs ──
+  const $ = id => document.getElementById(id);
+  const libraryView = $('library-view');
+  const playerView = $('player-view');
+  const fileInput = $('file-input');
+  const dropZone = $('drop-zone');
+  const bookList = $('book-list');
+  const playerTitle = $('player-title');
+  const playerTime = $('player-time');
+  const seekBar = $('seek-bar');
+  const timeCurrent = $('time-current');
+  const timeRemaining = $('time-remaining');
+  const playBtn = $('play-btn');
+  const speedRow = $('speed-row');
+  const overlay = $('overlay');
+  const bookmarksPanel = $('bookmarks-panel');
+  const bookmarksList = $('bookmarks-list');
+  const sleepMenu = $('sleep-menu');
+  const sleepIndicator = $('sleep-indicator');
+  const sleepCountdown = $('sleep-countdown');
+  const sleepOptions = $('sleep-options');
+
+  // ── Helpers ──
+  function fmt(s) {
+    if (!s || isNaN(s)) return '0:00';
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = Math.floor(s % 60);
+    return h > 0
+      ? `${h}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`
+      : `${m}:${String(sec).padStart(2,'0')}`;
+  }
+
+  function cleanName(name) {
+    return name.replace(/\.[^.]+$/, '').replace(/[_-]/g, ' ');
+  }
+
+  function getProgress(name) {
+    try { return JSON.parse(localStorage.getItem(`bookflow_progress_${name}`)) || {}; }
+    catch { return {}; }
+  }
+  function saveProgress() {
+    if (!currentFileName || !audio.duration) return;
+    localStorage.setItem(`bookflow_progress_${currentFileName}`, JSON.stringify({
+      position: audio.currentTime,
+      duration: audio.duration,
+      lastPlayed: Date.now()
+    }));
+    updateLibraryEntry(currentFileName);
+  }
+  function getBookmarks(name) {
+    try { return JSON.parse(localStorage.getItem(`bookflow_bookmarks_${name}`)) || []; }
+    catch { return []; }
+  }
+  function saveBookmarks(name, bookmarks) {
+    localStorage.setItem(`bookflow_bookmarks_${name}`, JSON.stringify(bookmarks));
+  }
+  function getLibrary() {
+    try { return JSON.parse(localStorage.getItem('bookflow_library')) || []; }
+    catch { return []; }
+  }
+  function saveLibrary(lib) { localStorage.setItem('bookflow_library', JSON.stringify(lib)); }
+
+  function updateLibraryEntry(name) {
+    const lib = getLibrary();
+    const idx = lib.findIndex(b => b.name === name);
+    if (idx >= 0) {
+      lib[idx].lastPlayed = Date.now();
+      saveLibrary(lib);
+    }
+  }
+
+  // ── Library rendering ──
+  function renderLibrary() {
+    const lib = getLibrary().sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0));
+    if (lib.length === 0) {
+      bookList.innerHTML = '<div class="empty-state"><div class="icon">&#127911;</div><p>No audiobooks yet.<br>Add MP3 files to get started.</p></div>';
+      return;
+    }
+    bookList.innerHTML = lib.map(book => {
+      const prog = getProgress(book.name);
+      const pct = prog.duration ? Math.round((prog.position / prog.duration) * 100) : 0;
+      const durStr = prog.duration ? fmt(prog.duration) : '—';
+      const posStr = prog.position ? fmt(prog.position) : '0:00';
+      return `<div class="book-card" data-name="${book.name}">
+        <button class="delete-btn" data-delete="${book.name}">&times;</button>
+        <div class="book-title">${cleanName(book.name)}</div>
+        <div class="book-meta">
+          <span>${posStr} / ${durStr}</span>
+          <span>${pct}% complete</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+      </div>`;
+    }).join('');
+  }
+
+  // ── File handling ──
+  function addFiles(files) {
+    const lib = getLibrary();
+    for (const f of files) {
+      if (!f.type.startsWith('audio/')) continue;
+      if (lib.find(b => b.name === f.name)) continue;
+      lib.push({ name: f.name, size: f.size, lastPlayed: Date.now() });
+    }
+    saveLibrary(lib);
+    renderLibrary();
+  }
+
+  function openBook(name) {
+    // Find the file — user must re-pick if page was reloaded
+    // We ask for file again via a temporary input
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'audio/*';
+    input.onchange = () => {
+      const f = Array.from(input.files).find(f => f.name === name);
+      if (f) playFile(f);
+      else if (input.files[0]) {
+        // If they picked a different file, just play what they gave us
+        playFile(input.files[0]);
+      }
+    };
+    input.click();
+  }
+
+  function playFile(file) {
+    currentFile = file;
+    currentFileName = file.name;
+    const url = URL.createObjectURL(file);
+    audio.src = url;
+    audio.load();
+
+    // Add to library if not there
+    const lib = getLibrary();
+    if (!lib.find(b => b.name === file.name)) {
+      lib.push({ name: file.name, size: file.size, lastPlayed: Date.now() });
+      saveLibrary(lib);
+    }
+
+    audio.addEventListener('loadedmetadata', function onMeta() {
+      audio.removeEventListener('loadedmetadata', onMeta);
+      const prog = getProgress(currentFileName);
+      if (prog.position && prog.position < audio.duration - 1) {
+        audio.currentTime = prog.position;
+      }
+      saveProgress();
+      audio.play();
+      showPlayer();
+    }, { once: true });
+  }
+
+  // ── Player ──
+  function showPlayer() {
+    playerTitle.textContent = cleanName(currentFileName);
+    playerView.classList.remove('hidden');
+    libraryView.classList.add('hidden');
+    updatePlayBtn();
+    startSaveInterval();
+  }
+
+  function hidePlayer() {
+    saveProgress();
+    audio.pause();
+    clearInterval(saveInterval);
+    playerView.classList.add('hidden');
+    libraryView.classList.remove('hidden');
+    renderLibrary();
+  }
+
+  function updatePlayBtn() {
+    playBtn.innerHTML = audio.paused ? '&#9654;' : '&#10074;&#10074;';
+  }
+
+  function startSaveInterval() {
+    clearInterval(saveInterval);
+    saveInterval = setInterval(saveProgress, 5000);
+  }
+
+  // ── Audio events ──
+  audio.addEventListener('timeupdate', () => {
+    if (isSeeking || !audio.duration) return;
+    const pct = (audio.currentTime / audio.duration) * 1000;
+    seekBar.value = pct;
+    seekBar.style.background = `linear-gradient(to right, var(--accent) ${pct/10}%, var(--surface2) ${pct/10}%)`;
+    timeCurrent.textContent = fmt(audio.currentTime);
+    timeRemaining.textContent = '-' + fmt(audio.duration - audio.currentTime);
+    playerTime.textContent = `${fmt(audio.currentTime)} / ${fmt(audio.duration)}`;
+  });
+
+  audio.addEventListener('play', updatePlayBtn);
+  audio.addEventListener('pause', () => { updatePlayBtn(); saveProgress(); });
+  audio.addEventListener('ended', () => { updatePlayBtn(); saveProgress(); });
+
+  // Save on page hide
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) saveProgress();
+  });
+  window.addEventListener('beforeunload', saveProgress);
+
+  // ── Seek bar ──
+  seekBar.addEventListener('input', () => {
+    isSeeking = true;
+    if (audio.duration) {
+      const t = (seekBar.value / 1000) * audio.duration;
+      timeCurrent.textContent = fmt(t);
+      timeRemaining.textContent = '-' + fmt(audio.duration - t);
+    }
+  });
+  seekBar.addEventListener('change', () => {
+    if (audio.duration) {
+      audio.currentTime = (seekBar.value / 1000) * audio.duration;
+    }
+    isSeeking = false;
+  });
+
+  // ── Controls ──
+  playBtn.addEventListener('click', () => {
+    if (!audio.src) return;
+    audio.paused ? audio.play() : audio.pause();
+  });
+
+  $('skip-back').addEventListener('click', () => {
+    audio.currentTime = Math.max(0, audio.currentTime - 30);
+  });
+  $('skip-fwd').addEventListener('click', () => {
+    audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 30);
+  });
+
+  // ── Speed ──
+  const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
+  speedRow.innerHTML = speeds.map(s =>
+    `<button class="speed-btn${s===1?' active':''}" data-speed="${s}">${s}x</button>`
+  ).join('');
+  speedRow.addEventListener('click', e => {
+    const btn = e.target.closest('.speed-btn');
+    if (!btn) return;
+    audio.playbackRate = parseFloat(btn.dataset.speed);
+    speedRow.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+
+  // ── Bookmarks ──
+  $('bookmarks-toggle').addEventListener('click', () => {
+    overlay.classList.add('show');
+    bookmarksPanel.classList.add('open');
+    renderBookmarks();
+  });
+
+  $('add-bookmark-btn').addEventListener('click', () => {
+    const label = prompt('Bookmark label (optional):') || '';
+    const bm = getBookmarks(currentFileName);
+    bm.push({ time: audio.currentTime, label: label || `Bookmark at ${fmt(audio.currentTime)}`, created: Date.now() });
+    bm.sort((a, b) => a.time - b.time);
+    saveBookmarks(currentFileName, bm);
+    renderBookmarks();
+  });
+
+  function renderBookmarks() {
+    const bm = getBookmarks(currentFileName);
+    if (bm.length === 0) {
+      bookmarksList.innerHTML = '<div class="no-bookmarks">No bookmarks yet. Tap + to add one.</div>';
+      return;
+    }
+    bookmarksList.innerHTML = bm.map((b, i) =>
+      `<div class="bookmark-item" data-bm-idx="${i}">
+        <span class="bookmark-time">${fmt(b.time)}</span>
+        <span class="bookmark-label">${b.label}</span>
+        <button class="bookmark-delete" data-bm-del="${i}">&times;</button>
+      </div>`
+    ).join('');
+  }
+
+  bookmarksList.addEventListener('click', e => {
+    const del = e.target.closest('[data-bm-del]');
+    if (del) {
+      const bm = getBookmarks(currentFileName);
+      bm.splice(parseInt(del.dataset.bmDel), 1);
+      saveBookmarks(currentFileName, bm);
+      renderBookmarks();
+      return;
+    }
+    const item = e.target.closest('.bookmark-item');
+    if (item) {
+      const bm = getBookmarks(currentFileName);
+      const b = bm[parseInt(item.dataset.bmIdx)];
+      if (b) audio.currentTime = b.time;
+      closeOverlays();
+    }
+  });
+
+  // ── Sleep timer ──
+  const sleepTimes = [15, 30, 45, 60, 0]; // 0 = cancel
+  sleepOptions.innerHTML = sleepTimes.map(t =>
+    t === 0
+      ? '<div class="sleep-option" data-sleep="0">Cancel timer</div>'
+      : `<div class="sleep-option" data-sleep="${t}">${t} minutes</div>`
+  ).join('');
+
+  $('sleep-toggle').addEventListener('click', () => {
+    overlay.classList.add('show');
+    sleepMenu.classList.add('open');
+    // highlight active
+    sleepOptions.querySelectorAll('.sleep-option').forEach(o => o.classList.remove('active'));
+    if (sleepEnd > Date.now()) {
+      const remaining = Math.round((sleepEnd - Date.now()) / 60000);
+      sleepOptions.querySelectorAll('.sleep-option').forEach(o => {
+        if (parseInt(o.dataset.sleep) === remaining) o.classList.add('active');
+      });
+    }
+  });
+
+  sleepOptions.addEventListener('click', e => {
+    const opt = e.target.closest('.sleep-option');
+    if (!opt) return;
+    const mins = parseInt(opt.dataset.sleep);
+    clearTimeout(sleepTimeout);
+    clearInterval(sleepCountdownInterval);
+
+    if (mins === 0) {
+      sleepEnd = 0;
+      sleepIndicator.classList.remove('show');
+    } else {
+      sleepEnd = Date.now() + mins * 60000;
+      sleepTimeout = setTimeout(() => {
+        // Fade out
+        const fadeInterval = setInterval(() => {
+          if (audio.volume > 0.05) {
+            audio.volume = Math.max(0, audio.volume - 0.05);
+          } else {
+            clearInterval(fadeInterval);
+            audio.pause();
+            audio.volume = 1;
+            sleepEnd = 0;
+            sleepIndicator.classList.remove('show');
+            clearInterval(sleepCountdownInterval);
+          }
+        }, 100);
+      }, mins * 60000);
+
+      sleepIndicator.classList.add('show');
+      sleepCountdownInterval = setInterval(() => {
+        const left = Math.max(0, sleepEnd - Date.now());
+        if (left <= 0) {
+          clearInterval(sleepCountdownInterval);
+          sleepIndicator.classList.remove('show');
+          return;
+        }
+        const m = Math.floor(left / 60000);
+        const s = Math.floor((left % 60000) / 1000);
+        sleepCountdown.textContent = `${m}:${String(s).padStart(2, '0')}`;
+      }, 1000);
+    }
+    closeOverlays();
+  });
+
+  // ── Overlay close ──
+  function closeOverlays() {
+    overlay.classList.remove('show');
+    bookmarksPanel.classList.remove('open');
+    sleepMenu.classList.remove('open');
+  }
+  overlay.addEventListener('click', closeOverlays);
+
+  // ── File input & drag/drop ──
+  $('add-btn').addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('click', () => fileInput.click());
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) {
+      addFiles(fileInput.files);
+      // Auto-play if only one file and nothing playing
+      if (fileInput.files.length === 1 && !currentFileName) {
+        playFile(fileInput.files[0]);
+      }
+    }
+  });
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+  });
+
+  // Store file references for re-opening from library
+  const fileCache = new Map();
+
+  // Override addFiles to cache file references
+  const origAddFiles = addFiles;
+  function addFilesAndCache(files) {
+    for (const f of files) {
+      fileCache.set(f.name, f);
+    }
+    origAddFiles(files);
+  }
+  // Rebind
+  fileInput.removeEventListener('change', () => {});
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) {
+      addFilesAndCache(fileInput.files);
+      if (fileInput.files.length === 1 && !currentFileName) {
+        playFile(fileInput.files[0]);
+      }
+    }
+  });
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) addFilesAndCache(e.dataTransfer.files);
+  }, true);
+
+  // ── Book list click ──
+  bookList.addEventListener('click', e => {
+    const del = e.target.closest('[data-delete]');
+    if (del) {
+      e.stopPropagation();
+      const name = del.dataset.delete;
+      const lib = getLibrary().filter(b => b.name !== name);
+      saveLibrary(lib);
+      localStorage.removeItem(`bookflow_progress_${name}`);
+      localStorage.removeItem(`bookflow_bookmarks_${name}`);
+      fileCache.delete(name);
+      renderLibrary();
+      return;
+    }
+    const card = e.target.closest('.book-card');
+    if (card) {
+      const name = card.dataset.name;
+      const cached = fileCache.get(name);
+      if (cached) {
+        playFile(cached);
+      } else {
+        openBook(name);
+      }
+    }
+  });
+
+  // ── Back button ──
+  $('back-btn').addEventListener('click', hidePlayer);
+
+  // ── Init ──
+  renderLibrary();
+
+  // ── Register service worker ──
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
